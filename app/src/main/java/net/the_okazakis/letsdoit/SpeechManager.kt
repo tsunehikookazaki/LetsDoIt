@@ -53,8 +53,8 @@ class SpeechManager(private val context: Context) : TextToSpeech.OnInitListener 
         }
 
         if (gender == "male") {
-            tts.setPitch(0.38f)
-            tts.setSpeechRate(1.2f)
+            tts.setPitch(0.4f)
+            tts.setSpeechRate(1.25f)
         } else {
             tts.setPitch(1.1f)
             tts.setSpeechRate(1.0f)
