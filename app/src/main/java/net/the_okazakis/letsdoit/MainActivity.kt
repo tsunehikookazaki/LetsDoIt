@@ -33,6 +33,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnTimeSettings1: Button
     private lateinit var btnTimeSettings2: Button
     private lateinit var btnTimeSettings3: Button
+    private lateinit var btnSpeechSettings: Button
     private lateinit var switchVoice: SwitchMaterial
     private lateinit var switchAutoStart: SwitchMaterial
     private lateinit var switchTime1: SwitchMaterial
@@ -125,6 +126,11 @@ class MainActivity : AppCompatActivity() {
         btnSettings.text = "名前・敬称設定"
         btnSettings.setOnClickListener {
             showSettingsDialog()
+        }
+
+        btnSpeechSettings = findViewById(R.id.btnSpeechSettings)
+        btnSpeechSettings.setOnClickListener {
+            showSpeechSettingsDialog()
         }
 
         findViewById<Button>(R.id.btnRefresh).setOnClickListener {
@@ -313,8 +319,79 @@ class MainActivity : AppCompatActivity() {
         builder.show()
     }
 
+    private fun getSpeechText(index: Int): String {
+        val defaultText = when (index) {
+            0 -> "昨日はバッチリ運動していましたね！"
+            1 -> "昨日は運動の記録がありませんでした。"
+            2 -> "今日はまだ運動の記録がありません。少しだけ体を動かしてみませんか？"
+            else -> ""
+        }
+        return prefs.getString("speech_text_$index", defaultText) ?: defaultText
+    }
+
+    private fun saveSpeechText(index: Int, text: String) {
+        prefs.edit().putString("speech_text_$index", text).apply()
+    }
+
+    private fun showSpeechSettingsDialog() {
+        val builder = androidx.appcompat.app.AlertDialog.Builder(this)
+        builder.setTitle("しゃべる言葉（3文章）の設定")
+
+        val scrollView = android.widget.ScrollView(this)
+        val layout = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(60, 30, 60, 30)
+        }
+
+        val tvDesc = android.widget.TextView(this).apply {
+            text = "音声案内で話す3通りの文章を設定できます。"
+            textSize = 14f
+            setPadding(0, 0, 0, 20)
+        }
+        layout.addView(tvDesc)
+
+        val etList = ArrayList<android.widget.EditText>()
+        val labels = arrayOf("文章1 (起動時間1 / 運動あり時):", "文章2 (起動時間2 / 運動なし時):", "文章3 (起動時間3 / 今日の促し):")
+
+        for (i in 0..2) {
+            val tvLabel = android.widget.TextView(this).apply {
+                text = labels[i]
+                textSize = 14f
+                setPadding(0, 10, 0, 5)
+            }
+            layout.addView(tvLabel)
+
+            val et = android.widget.EditText(this).apply {
+                setText(getSpeechText(i))
+                hint = "文章${i + 1}を入力"
+                textSize = 15f
+            }
+            etList.add(et)
+            layout.addView(et)
+        }
+
+        scrollView.addView(layout)
+        builder.setView(scrollView)
+
+        builder.setPositiveButton("保存") { _, _ ->
+            for (i in 0..2) {
+                val input = etList[i].text.toString().trim()
+                if (input.isNotEmpty()) {
+                    saveSpeechText(i, input)
+                }
+            }
+            Toast.makeText(this, "しゃべる言葉の設定を保存しました", Toast.LENGTH_SHORT).show()
+        }
+        builder.setNegativeButton("キャンセル", null)
+        builder.show()
+    }
+
     private fun announceAllStatus() {
         if (!switchVoice.isChecked) return
+
+        val alarmIndex = intent.getIntExtra("alarm_index", -1)
+        val nickname = SharedRecordManager.getNickname(this)
+        val namePart = if (nickname.isNotEmpty()) "${nickname}、" else ""
 
         val allStats = SharedRecordManager.getAllStats(this)
         val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
@@ -325,26 +402,27 @@ class MainActivity : AppCompatActivity() {
         val todayData = allStats.optJSONObject(todayKey)
         val yesterdayData = allStats.optJSONObject(yesterdayKey)
 
-        val nickname = SharedRecordManager.getNickname(this)
-        val namePart = if (nickname.isNotEmpty()) "${nickname}、" else ""
-
-        // 昨日の状況をアナウンス
-        val yesterdayDone = isAnyExerciseDone(yesterdayData)
-        if (yesterdayDone) {
-            speechManager.speak("${namePart}昨日はバッチリ運動していましたね！")
+        if (alarmIndex in 0..2) {
+            val text = getSpeechText(alarmIndex)
+            speechManager.speak("${namePart}${text}")
+            intent.removeExtra("alarm_index")
         } else {
-            speechManager.speak("${namePart}昨日は運動の記録がありませんでした。")
-        }
-
-        // 少し間を置いて今日の状況をアナウンス
-        speechHandler.postDelayed({
-            val todayDone = isAnyExerciseDone(todayData)
-            if (todayDone) {
-                speechManager.speak("今日は運動していますね。その調子で頑張りましょう！")
+            val yesterdayDone = isAnyExerciseDone(yesterdayData)
+            if (yesterdayDone) {
+                speechManager.speak("${namePart}${getSpeechText(0)}")
             } else {
-                speechManager.speak("今日はまだ運動の記録がありません。少しだけ体を動かしてみませんか？")
+                speechManager.speak("${namePart}${getSpeechText(1)}")
             }
-        }, 4000)
+
+            speechHandler.postDelayed({
+                val todayDone = isAnyExerciseDone(todayData)
+                if (todayDone) {
+                    speechManager.speak("今日は運動していますね。その調子で頑張りましょう！")
+                } else {
+                    speechManager.speak(getSpeechText(2))
+                }
+            }, 4000)
+        }
     }
 
     // ★マシントレーニング(machine)も判定対象に含めるよう修正
