@@ -171,6 +171,26 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // 音声（男女）設定の初期化
+        val rgVoiceGender = findViewById<android.widget.RadioGroup>(R.id.rgVoiceGender)
+        val rbVoiceFemale = findViewById<android.widget.RadioButton>(R.id.rbVoiceFemale)
+        val rbVoiceMale = findViewById<android.widget.RadioButton>(R.id.rbVoiceMale)
+
+        val savedGender = prefs.getString("voice_gender", "female") ?: "female"
+        if (savedGender == "male") {
+            rbVoiceMale.isChecked = true
+        } else {
+            rbVoiceFemale.isChecked = true
+        }
+
+        rgVoiceGender.setOnCheckedChangeListener { _, checkedId ->
+            val gender = if (checkedId == R.id.rbVoiceMale) "male" else "female"
+            prefs.edit().putString("voice_gender", gender).apply()
+            speechManager.applyVoiceGenderSetting()
+            val genderText = if (gender == "male") "男性声" else "女性声"
+            Toast.makeText(this, "声の種類を $genderText に変更しました", Toast.LENGTH_SHORT).show()
+        }
+
         // 自動起動設定の初期化
         switchAutoStart = findViewById(R.id.switchAutoStart)
         switchAutoStart.isChecked = AlarmScheduler.isAlarmEnabled(this)
