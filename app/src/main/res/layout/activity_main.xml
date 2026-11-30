@@ -213,31 +213,6 @@
                     android:textSize="18sp" />
             </LinearLayout>
 
-            <RadioGroup
-                android:id="@+id/rgVoiceGender"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginBottom="16dp">
-
-                <RadioButton
-                    android:id="@+id/rbVoiceFemale"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:checked="true"
-                    android:text="女性声"
-                    android:textSize="17sp"
-                    android:layout_marginEnd="24dp" />
-
-                <RadioButton
-                    android:id="@+id/rbVoiceMale"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="男性声"
-                    android:textSize="17sp" />
-            </RadioGroup>
-
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnStatusCheck"
                 android:layout_width="match_parent"

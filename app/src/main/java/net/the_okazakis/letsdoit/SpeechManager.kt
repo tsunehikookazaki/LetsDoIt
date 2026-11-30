@@ -2,7 +2,6 @@ package net.the_okazakis.letsdoit
 
 import android.content.Context
 import android.speech.tts.TextToSpeech
-import android.speech.tts.Voice
 import java.util.*
 
 /**
@@ -17,53 +16,14 @@ class SpeechManager(private val context: Context) : TextToSpeech.OnInitListener 
             val result = tts.setLanguage(Locale.JAPANESE)
             if (result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED) {
                 isReady = true
-                applyVoiceGenderSetting()
             }
         }
     }
 
-    fun applyVoiceGenderSetting() {
-        if (!isReady) return
-        val prefs = context.getSharedPreferences("LetsDoItPrefs", Context.MODE_PRIVATE)
-        val gender = prefs.getString("voice_gender", "female") ?: "female"
-
-        try {
-            val voices = tts.voices
-            if (voices != null) {
-                val matchingVoice = voices.firstOrNull { voice ->
-                    val nameLower = voice.name.lowercase(Locale.ROOT)
-                    val features = voice.features ?: emptySet()
-                    val isJa = voice.locale != null && (voice.locale.language == "ja" || voice.locale == Locale.JAPANESE)
-
-                    if (isJa) {
-                        if (gender == "male") {
-                            nameLower.contains("male") || nameLower.contains("jdm") || nameLower.contains("-m-") || features.contains("male")
-                        } else {
-                            nameLower.contains("female") || nameLower.contains("jdf") || nameLower.contains("-f-") || features.contains("female")
-                        }
-                    } else false
-                }
-
-                if (matchingVoice != null) {
-                    tts.voice = matchingVoice
-                }
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-
-        if (gender == "male") {
-            tts.setPitch(0.4f)
-            tts.setSpeechRate(1.25f)
-        } else {
-            tts.setPitch(1.1f)
-            tts.setSpeechRate(1.0f)
-        }
-    }
-
-    fun speak(text: String) {
+    fun speak(text: String, pitch: Float = 1.1f, rate: Float = 1.0f) {
         if (isReady) {
-            applyVoiceGenderSetting()
+            tts.setPitch(pitch)
+            tts.setSpeechRate(rate)
             tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "LetsDoItID")
         }
     }

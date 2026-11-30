@@ -171,26 +171,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // 音声（男女）設定の初期化
-        val rgVoiceGender = findViewById<android.widget.RadioGroup>(R.id.rgVoiceGender)
-        val rbVoiceFemale = findViewById<android.widget.RadioButton>(R.id.rbVoiceFemale)
-        val rbVoiceMale = findViewById<android.widget.RadioButton>(R.id.rbVoiceMale)
-
-        val savedGender = prefs.getString("voice_gender", "female") ?: "female"
-        if (savedGender == "male") {
-            rbVoiceMale.isChecked = true
-        } else {
-            rbVoiceFemale.isChecked = true
-        }
-
-        rgVoiceGender.setOnCheckedChangeListener { _, checkedId ->
-            val gender = if (checkedId == R.id.rbVoiceMale) "male" else "female"
-            prefs.edit().putString("voice_gender", gender).apply()
-            speechManager.applyVoiceGenderSetting()
-            val genderText = if (gender == "male") "男性声" else "女性声"
-            Toast.makeText(this, "声の種類を $genderText に変更しました", Toast.LENGTH_SHORT).show()
-        }
-
         // 自動起動設定の初期化
         switchAutoStart = findViewById(R.id.switchAutoStart)
         switchAutoStart.isChecked = AlarmScheduler.isAlarmEnabled(this)
@@ -349,13 +329,25 @@ class MainActivity : AppCompatActivity() {
         return prefs.getString("speech_text_$index", defaultText) ?: defaultText
     }
 
-    private fun saveSpeechText(index: Int, text: String) {
-        prefs.edit().putString("speech_text_$index", text).apply()
+    private fun getSpeechPitch(index: Int): Float {
+        return prefs.getFloat("speech_pitch_$index", 1.1f)
+    }
+
+    private fun getSpeechRate(index: Int): Float {
+        return prefs.getFloat("speech_rate_$index", 1.0f)
+    }
+
+    private fun saveSpeechConfig(index: Int, text: String, pitch: Float, rate: Float) {
+        prefs.edit()
+            .putString("speech_text_$index", text)
+            .putFloat("speech_pitch_$index", pitch)
+            .putFloat("speech_rate_$index", rate)
+            .apply()
     }
 
     private fun showSpeechSettingsDialog() {
         val builder = androidx.appcompat.app.AlertDialog.Builder(this)
-        builder.setTitle("しゃべる言葉（3文章）の設定")
+        builder.setTitle("しゃべる言葉と音声パラメータの設定")
 
         val scrollView = android.widget.ScrollView(this)
         val layout = android.widget.LinearLayout(this).apply {
@@ -364,30 +356,73 @@ class MainActivity : AppCompatActivity() {
         }
 
         val tvDesc = android.widget.TextView(this).apply {
-            text = "音声案内で話す3通りの文章を設定できます。"
+            text = "3通りの文章と、それぞれのピッチ（声の高さ）・スピード（速さ）を設定できます。\n（デフォルト: 女性声 ピッチ 1.1 / スピード 1.0）"
             textSize = 14f
             setPadding(0, 0, 0, 20)
         }
         layout.addView(tvDesc)
 
-        val etList = ArrayList<android.widget.EditText>()
+        val etTextList = ArrayList<android.widget.EditText>()
+        val etPitchList = ArrayList<android.widget.EditText>()
+        val etRateList = ArrayList<android.widget.EditText>()
+
         val labels = arrayOf("文章1 (起動時間1 / 運動あり時):", "文章2 (起動時間2 / 運動なし時):", "文章3 (起動時間3 / 今日の促し):")
 
         for (i in 0..2) {
             val tvLabel = android.widget.TextView(this).apply {
                 text = labels[i]
                 textSize = 14f
-                setPadding(0, 10, 0, 5)
+                android.graphics.Typeface.DEFAULT_BOLD
+                setPadding(0, 15, 0, 5)
             }
             layout.addView(tvLabel)
 
-            val et = android.widget.EditText(this).apply {
+            val etText = android.widget.EditText(this).apply {
                 setText(getSpeechText(i))
                 hint = "文章${i + 1}を入力"
                 textSize = 15f
             }
-            etList.add(et)
-            layout.addView(et)
+            etTextList.add(etText)
+            layout.addView(etText)
+
+            val paramRow = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                setPadding(0, 5, 0, 15)
+            }
+
+            val tvPitch = android.widget.TextView(this).apply {
+                text = "ピッチ:"
+                textSize = 13f
+                setPadding(0, 0, 5, 0)
+            }
+            paramRow.addView(tvPitch)
+
+            val etPitch = android.widget.EditText(this).apply {
+                setText(getSpeechPitch(i).toString())
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                textSize = 13f
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            etPitchList.add(etPitch)
+            paramRow.addView(etPitch)
+
+            val tvRate = android.widget.TextView(this).apply {
+                text = " スピード:"
+                textSize = 13f
+                setPadding(10, 0, 5, 0)
+            }
+            paramRow.addView(tvRate)
+
+            val etRate = android.widget.EditText(this).apply {
+                setText(getSpeechRate(i).toString())
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                textSize = 13f
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            etRateList.add(etRate)
+            paramRow.addView(etRate)
+
+            layout.addView(paramRow)
         }
 
         scrollView.addView(layout)
@@ -395,13 +430,24 @@ class MainActivity : AppCompatActivity() {
 
         builder.setPositiveButton("保存") { _, _ ->
             for (i in 0..2) {
-                val input = etList[i].text.toString().trim()
-                if (input.isNotEmpty()) {
-                    saveSpeechText(i, input)
+                val textInput = etTextList[i].text.toString().trim()
+                val pitchInput = etPitchList[i].text.toString().toFloatOrNull() ?: 1.1f
+                val rateInput = etRateList[i].text.toString().toFloatOrNull() ?: 1.0f
+
+                if (textInput.isNotEmpty()) {
+                    saveSpeechConfig(i, textInput, pitchInput, rateInput)
                 }
             }
-            Toast.makeText(this, "しゃべる言葉の設定を保存しました", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "設定を保存しました", Toast.LENGTH_SHORT).show()
         }
+
+        builder.setNeutralButton("デフォルトに戻す") { _, _ ->
+            for (i in 0..2) {
+                saveSpeechConfig(i, getSpeechText(i), 1.1f, 1.0f)
+            }
+            Toast.makeText(this, "パラメーターをデフォルト（女性声）に戻しました", Toast.LENGTH_SHORT).show()
+        }
+
         builder.setNegativeButton("キャンセル", null)
         builder.show()
     }
@@ -424,22 +470,29 @@ class MainActivity : AppCompatActivity() {
 
         if (alarmIndex in 0..2) {
             val text = getSpeechText(alarmIndex)
-            speechManager.speak("${namePart}${text}")
+            val pitch = getSpeechPitch(alarmIndex)
+            val rate = getSpeechRate(alarmIndex)
+            speechManager.speak("${namePart}${text}", pitch, rate)
             intent.removeExtra("alarm_index")
         } else {
             val yesterdayDone = isAnyExerciseDone(yesterdayData)
-            if (yesterdayDone) {
-                speechManager.speak("${namePart}${getSpeechText(0)}")
-            } else {
-                speechManager.speak("${namePart}${getSpeechText(1)}")
-            }
+            val index01 = if (yesterdayDone) 0 else 1
+            val text01 = getSpeechText(index01)
+            val pitch01 = getSpeechPitch(index01)
+            val rate01 = getSpeechRate(index01)
+            speechManager.speak("${namePart}${text01}", pitch01, rate01)
 
             speechHandler.postDelayed({
                 val todayDone = isAnyExerciseDone(todayData)
                 if (todayDone) {
-                    speechManager.speak("今日は運動していますね。その調子で頑張りましょう！")
+                    val pitchToday = getSpeechPitch(0)
+                    val rateToday = getSpeechRate(0)
+                    speechManager.speak("今日は運動していますね。その調子で頑張りましょう！", pitchToday, rateToday)
                 } else {
-                    speechManager.speak(getSpeechText(2))
+                    val text2 = getSpeechText(2)
+                    val pitch2 = getSpeechPitch(2)
+                    val rate2 = getSpeechRate(2)
+                    speechManager.speak(text2, pitch2, rate2)
                 }
             }, 4000)
         }
@@ -514,14 +567,17 @@ class MainActivity : AppCompatActivity() {
     private fun showHelpDialog() {
         val message = "1.バッテリー最適化の解除（無制限） スマホの 設定 → アプリ→ Let's do it → バッテリー から 「無制限」（または 「最適化しない」）に設定してください。\n\n" +
                 "2.おやすみ時間モード / マナーモードの割り込み許可　おやすみ時間モード中でも音声案内を聞きたい場合は、通知の割り込み許可を設定してください。\n\n" +
-                "アプリの画面を表示するため。以下の設定をしてください。\n" +
+                "3.アプリの画面を表示するため。以下の設定をしてください。\n" +
                 "スマフォの設定→アプリ→Let's do it 1.21→他のアプリの上に重ねて表示→ボタンを右にして許可\n\n" +
+                "4.音声パラメーターの説明\n" +
+                "・ピッチ（声の高さ）: デフォルト 1.1（女性声）。小さくすると低い声になります（例: 0.4で男性声）。\n" +
+                "・スピード（話す速さ）: デフォルト 1.0（標準）。大きくすると速くなります（例: 1.25で早め）。\n\n" +
                 "左のボタンで起動の個別ON OFFができます"
 
         val textView = android.widget.TextView(this).apply {
             text = message
             setTextColor(android.graphics.Color.BLACK)
-            textSize = 16f
+            textSize = 15f
             setPadding(60, 40, 60, 20)
             setLineSpacing(0f, 1.2f)
         }
