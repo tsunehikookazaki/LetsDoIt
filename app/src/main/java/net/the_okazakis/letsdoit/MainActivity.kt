@@ -319,14 +319,18 @@ class MainActivity : AppCompatActivity() {
         builder.show()
     }
 
-    private fun getSpeechText(index: Int): String {
-        val defaultText = when (index) {
-            0 -> "昨日はバッチリ運動していましたね！"
-            1 -> "昨日は運動の記録がありませんでした。"
-            2 -> "今日はまだ運動の記録がありません。少しだけ体を動かしてみませんか？"
+    private fun getDefaultSpeechText(index: Int): String {
+        return when (index) {
+            0 -> "昨日はばっちり運動しましたね。"
+            1 -> "昨日は運動の記録がありません。"
+            2 -> "今日はばっちり運動しましたねその調子で頑張りましょう。"
+            3 -> "今日少し体を動かしてみましょう"
             else -> ""
         }
-        return prefs.getString("speech_text_$index", defaultText) ?: defaultText
+    }
+
+    private fun getSpeechText(index: Int): String {
+        return prefs.getString("speech_text_$index", getDefaultSpeechText(index)) ?: getDefaultSpeechText(index)
     }
 
     private fun getSpeechPitch(index: Int): Float {
@@ -356,7 +360,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val tvDesc = android.widget.TextView(this).apply {
-            text = "3通りの文章と、それぞれのピッチ（声の高さ）・スピード（速さ）を設定できます。\n（デフォルト: 女性声 ピッチ 1.1 / スピード 1.0）"
+            text = "4通りの文章と、それぞれのピッチ（声の高さ）・スピード（速さ）を設定できます。\n（デフォルト: 女性声 ピッチ 1.1 / スピード 1.0）"
             textSize = 14f
             setPadding(0, 0, 0, 20)
         }
@@ -366,9 +370,14 @@ class MainActivity : AppCompatActivity() {
         val etPitchList = ArrayList<android.widget.EditText>()
         val etRateList = ArrayList<android.widget.EditText>()
 
-        val labels = arrayOf("文章1 (起動時間1 / 運動あり時):", "文章2 (起動時間2 / 運動なし時):", "文章3 (起動時間3 / 今日の促し):")
+        val labels = arrayOf(
+            "昨日運動あり　文章１:",
+            "昨日運動なし　文章２:",
+            "今日運動あり　文書３:",
+            "今日運動なし　文書４:"
+        )
 
-        for (i in 0..2) {
+        for (i in 0..3) {
             val tvLabel = android.widget.TextView(this).apply {
                 text = labels[i]
                 textSize = 14f
@@ -379,7 +388,7 @@ class MainActivity : AppCompatActivity() {
 
             val etText = android.widget.EditText(this).apply {
                 setText(getSpeechText(i))
-                hint = "文章${i + 1}を入力"
+                hint = "${labels[i].replace(":", "")}を入力"
                 textSize = 15f
             }
             etTextList.add(etText)
@@ -429,7 +438,7 @@ class MainActivity : AppCompatActivity() {
         builder.setView(scrollView)
 
         builder.setPositiveButton("保存") { _, _ ->
-            for (i in 0..2) {
+            for (i in 0..3) {
                 val textInput = etTextList[i].text.toString().trim()
                 val pitchInput = etPitchList[i].text.toString().toFloatOrNull() ?: 1.1f
                 val rateInput = etRateList[i].text.toString().toFloatOrNull() ?: 1.0f
@@ -442,8 +451,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         builder.setNeutralButton("デフォルトに戻す") { _, _ ->
-            for (i in 0..2) {
-                saveSpeechConfig(i, getSpeechText(i), 1.1f, 1.0f)
+            for (i in 0..3) {
+                saveSpeechConfig(i, getDefaultSpeechText(i), 1.1f, 1.0f)
             }
             Toast.makeText(this, "パラメーターをデフォルト（女性声）に戻しました", Toast.LENGTH_SHORT).show()
         }
@@ -455,7 +464,6 @@ class MainActivity : AppCompatActivity() {
     private fun announceAllStatus() {
         if (!switchVoice.isChecked) return
 
-        val alarmIndex = intent.getIntExtra("alarm_index", -1)
         val nickname = SharedRecordManager.getNickname(this)
         val namePart = if (nickname.isNotEmpty()) "${nickname}、" else ""
 
@@ -468,34 +476,21 @@ class MainActivity : AppCompatActivity() {
         val todayData = allStats.optJSONObject(todayKey)
         val yesterdayData = allStats.optJSONObject(yesterdayKey)
 
-        if (alarmIndex in 0..2) {
-            val text = getSpeechText(alarmIndex)
-            val pitch = getSpeechPitch(alarmIndex)
-            val rate = getSpeechRate(alarmIndex)
-            speechManager.speak("${namePart}${text}", pitch, rate)
-            intent.removeExtra("alarm_index")
-        } else {
-            val yesterdayDone = isAnyExerciseDone(yesterdayData)
-            val index01 = if (yesterdayDone) 0 else 1
-            val text01 = getSpeechText(index01)
-            val pitch01 = getSpeechPitch(index01)
-            val rate01 = getSpeechRate(index01)
-            speechManager.speak("${namePart}${text01}", pitch01, rate01)
+        val yesterdayDone = isAnyExerciseDone(yesterdayData)
+        val indexYesterday = if (yesterdayDone) 0 else 1
+        val textYesterday = getSpeechText(indexYesterday)
+        val pitchYesterday = getSpeechPitch(indexYesterday)
+        val rateYesterday = getSpeechRate(indexYesterday)
+        speechManager.speak("${namePart}${textYesterday}", pitchYesterday, rateYesterday)
 
-            speechHandler.postDelayed({
-                val todayDone = isAnyExerciseDone(todayData)
-                if (todayDone) {
-                    val pitchToday = getSpeechPitch(0)
-                    val rateToday = getSpeechRate(0)
-                    speechManager.speak("今日は運動していますね。その調子で頑張りましょう！", pitchToday, rateToday)
-                } else {
-                    val text2 = getSpeechText(2)
-                    val pitch2 = getSpeechPitch(2)
-                    val rate2 = getSpeechRate(2)
-                    speechManager.speak(text2, pitch2, rate2)
-                }
-            }, 4000)
-        }
+        speechHandler.postDelayed({
+            val todayDone = isAnyExerciseDone(todayData)
+            val indexToday = if (todayDone) 2 else 3
+            val textToday = getSpeechText(indexToday)
+            val pitchToday = getSpeechPitch(indexToday)
+            val rateToday = getSpeechRate(indexToday)
+            speechManager.speak(textToday, pitchToday, rateToday)
+        }, 4000)
     }
 
     // ★マシントレーニング(machine)も判定対象に含めるよう修正
